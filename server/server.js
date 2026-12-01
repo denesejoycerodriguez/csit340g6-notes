@@ -8,7 +8,7 @@ const supabase = createClient(
 const app = express()
 
 app.get('/notes', async (req, res) => {
-    const { data, error } = await supabase.from('notes'.select().order('id'))
+    const { data, error } = await supabase.from('notes').select().order('id')
     if(error){
         return res.status(500).json({ error: error.message })
     }
