@@ -5,13 +5,55 @@ const API_URL = import.meta.env.VITE_API_URL
 
 function Notes(){
     const [notes, setNotes] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState('')
+    const [form, setForm] = useState(() => {
+        const saved = localStorage.getItem('draft')
+        return saved ? JSON.parse(saved) : { title: "", body: "" }
+    })
 
-    
+    const [search, setSearch] = useState("")
+    const titleRef = useRef(null)
+
+    useEffect(() =>{
+        let ignore = false
+        async function loadNotes(){
+            try {
+                const res = await fetch(API_URL + '/notes')
+                if(!res.ok){
+                    throw new Error('The server answered ' + res.status)
+                }
+                const data = await res.json()
+                if(!ignore) setNotes(data)
+            } catch(err){
+                if(!ignore) setError(err.message)
+            }
+        if(!ignore) setLoading(false)
+        }
+
+        loadNotes()
+        return () => {
+            ignore = true
+        }
+    }, [])
+
+    useEffect(() => {
+        const id = setTimeout(() => {
+            localStorage.setItem('draft', JSON.stringify(form))
+        }, 1000)
+        return () => clearTimeout(id)
+    }, [form])
+
+    const visibleNotes = useMemo(() => {
+        return notes.filter((note) =>
+        note.title.toLowerCase().includes(search.toLowerCase())
+        )
+    }, [notes, search])
 
     function handleChange(e){
         const {name, value} = e.target
-        setFormData({
-            ...formData,
+        setForm({
+            ...form,
             [name]: value
         })
     }
@@ -19,8 +61,8 @@ function Notes(){
     function handleSubmit(e){
         e.preventDefault()
 
-        const title = formData.title.trim()
-        const body = formData.body.trim()
+        const title = form.title.trim()
+        const body = form.body.trim()
 
         if(!title || !body){
             return
@@ -34,7 +76,7 @@ function Notes(){
 
         setNotes([...notes, newNote])
 
-        setFormData({
+        setForm({
             title: "",
             body: ""
         })
@@ -46,36 +88,7 @@ function Notes(){
         setNotes(notes.filter((note) => note.id !== id))
     }, [notes])
 
-    const [formData, setFormData] = useState(() => {
-        const saved = localStorage.getItem('draft')
-        return saved ? JSON.parse(saved) : { title: "", body: "" }
-    })
-
-    const [search, setSearch] = useState("")
-    const titleRef = useRef(null)
-
-    useEffect(() =>{
-        async function loadNotes(){
-            const res = await fetch(API_URL + '/notes')
-            const data = await res.json()
-            setNotes(data)
-        }
-
-        loadNotes()
-    }, [])
-
-    useEffect(() => {
-        const id = setTimeout(() => {
-            localStorage.setItem('draft', JSON.stringify(formData))
-        }, 1000)
-        return () => clearTimeout(id)
-    }, [formData])
-
-    const filteredNotes = useMemo(() => {
-        return notes.filter((note) =>
-        note.title.toLowerCase().includes(search.toLowerCase())
-        )
-    }, [notes, search])
+    
 
     return(
         <div className="grid min-h-screen grid-cols-[420px_1fr]">
@@ -90,7 +103,7 @@ function Notes(){
                         placeholder="Search by title"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="h-[52px] w-full border border-[#e6e6e6] px-4 text-lg outline-none placeholder:text-black/40 placeholder:italic focus:border-[#cf7d7d]"
+                        className="h-13 w-full border border-[#e6e6e6] px-4 text-lg outline-none placeholder:text-black/40 placeholder:italic focus:border-[#cf7d7d]"
                     />
                 </div>
 
@@ -103,20 +116,20 @@ function Notes(){
                         ref={titleRef}
                         name="title"
                         placeholder="Title"
-                        className="h-[52px] w-full border border-[#e6e6e6] px-4 text-lg outline-none placeholder:text-black/40 placeholder:italic focus:border-[#cf7d7d]"
-                        value={formData.title}
+                        className="h-13 w-full border border-[#e6e6e6] px-4 text-lg outline-none placeholder:text-black/40 placeholder:italic focus:border-[#cf7d7d]"
+                        value={form.title}
                         onChange={handleChange}
                     />
                     <textarea
                         name="body"
                         placeholder="Write your note"
-                        className="h-[120px] w-full resize-none py-3 border border-[#e6e6e6] px-4 text-lg outline-none placeholder:text-black/40 placeholder:italic focus:border-[#cf7d7d]"
-                        value={formData.body}
+                        className="h-30 w-full resize-none py-3 border border-[#e6e6e6] px-4 text-lg outline-none placeholder:text-black/40 placeholder:italic focus:border-[#cf7d7d]"
+                        value={form.body}
                         onChange={handleChange}
                     />
                     <button
                         type="submit"
-                        className="h-[50px] cursor-pointer bg-[#b83f45] text-[17px] font-normal text-white hover:bg-[#a33439]"
+                        className="h-12.5 cursor-pointer bg-[#b83f45] text-[17px] font-normal text-white hover:bg-[#a33439]"
                     >
                         Add note
                     </button>
@@ -127,7 +140,7 @@ function Notes(){
                 <h2 className="mb-6 text-3xl">All notes</h2>
 
                 <ul className="grid grid-cols-3 items-start gap-5">
-                    {filteredNotes.map((note) => (
+                    {visibleNotes.map((note) => (
                         <li
                             key={note.id}
                             className="relative min-h-32 bg-white px-6 py-5 shadow-[0_2px_4px_0_rgba(0,0,0,0.2),0_25px_50px_0_rgba(0,0,0,0.1)]"
@@ -142,7 +155,9 @@ function Notes(){
                     ))}
                 </ul>
 
-                {filteredNotes.length === 0 && (
+                {loading && <p className="text-lg text-[#949494]">Loading notes...</p>}
+                {error && <p className="text-lg text-[#b83f45]">{error}</p>}
+                {!loading && !error && visibleNotes.length === 0 && (
                     <p className="text-lg text-[#949494]">No notes found.</p>
                 )}
             </section>
